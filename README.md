@@ -1,5 +1,10 @@
 # lean-thermodynamics-statmech
 
+[![Lean](https://github.com/richardsondx/lean-thermodynamics-statmech/actions/workflows/lean.yml/badge.svg)](https://github.com/richardsondx/lean-thermodynamics-statmech/actions/workflows/lean.yml)
+[![Lean 4](https://img.shields.io/badge/Lean-v4.23.0-blue)](https://github.com/leanprover/lean4/releases/tag/v4.23.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+
 Thermodynamics and statistical mechanics in standalone Lean core, with no Mathlib import. It builds Boltzmann weights, probabilities, entropy, free energy, mean energy, and variance for a two-state system. It proves the rearranged ideal gas law. Lean checks every theorem.
 
 ## Part of Physics in Lean
