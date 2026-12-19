@@ -570,6 +570,545 @@ example {R : Type u} {s : Scalars R} (sys : TwoState s) :
     s.le s.zero (entropy sys) :=
   entropy_nonneg sys
 
+/-!
+## Grand canonical weights and the two-state entropy in closed form
+(Steward urgency unit T-TS, 19 Dec 2026)
+
+Named results: (i) the entropy of the two-state system in closed
+form, `S = log Z - (p0 log w0 + p1 log w1)`, Schroeder, An
+Introduction to Thermal Physics, Chapter 3, and Pathria and
+Beale, Statistical Mechanics, Chapter 1: with `p_i = w_i / Z` and
+`log p_i = log w_i - log Z`, the Shannon form
+`S = -(p0 log p0 + p1 log p1)` of the pilot file rewrites in
+terms of the weights and the partition function alone. (ii) The
+grand canonical two-state system, Schroeder, Chapter 7, and
+Pathria and Beale, Chapter 4: two states carrying energies
+`E_i` and particle numbers `N_i`, with positive grand weights
+`g_i` (the factors `exp (-(E_i - mu N_i) / T)`, taken here as
+primitive positive data, since this file's scalar structure has
+a logarithm and no exponential), grand partition function
+`Xi = g0 + g1`, grand probabilities `q_i = g_i / Xi`, mean
+particle number, grand entropy in the same closed form, and
+the grand potential identity `Omega = -T log Xi`, proved under
+the Boltzmann log-weight hypotheses
+`T log g_i = -(E_i - mu N_i)`, the log-weight equations that
+grand Boltzmann factors satisfy. This file does not construct
+an exponential and does not prove that weights with those
+logarithms exist for prescribed energies.
+
+Scope, stated plainly: the grand weights are hypotheses, as the
+canonical weights were in the pilot file. No exponential is
+constructed, no reservoir is modeled, and no thermodynamic
+limit is taken. The grand potential identity uses the
+log-weight hypotheses as hypotheses. The probability facts,
+the entropy facts, and the particle-number bound hold for any
+positive grand weights; only the grand potential identity
+needs the log-weight hypotheses. This closes
+the entropy closed form half of the queue item and the weights
+half of gap G3 in GAP-v01.md; the measure-theoretic grand
+canonical ensemble stays open there.
+-/
+
+section LogLemmas
+
+variable {R : Type u} {s : Scalars R}
+
+/-- The logarithm of an inverse is the negated logarithm:
+`log (1/a) = -log a` for positive `a`, from `log (a * a⁻¹) = 0`. -/
+theorem log_inv_eq_neg_log (a : R) (ha : s.lt s.zero a) :
+    s.log (s.inv a) = s.neg (s.log a) := by
+  have hpos : s.lt s.zero (s.inv a) := s.inv_pos a ha
+  have hsum : s.add (s.log a) (s.log (s.inv a)) = s.zero := by
+    have h := s.log_mul a (s.inv a) ha hpos
+    rw [s.mul_inv_cancel a (Ne.symm (s.lt_ne _ _ ha)), s.log_one] at h
+    exact h.symm
+  calc s.log (s.inv a)
+      = s.add s.zero (s.log (s.inv a)) := (s.zero_add _).symm
+    _ = s.add (s.add (s.neg (s.log a)) (s.log a)) (s.log (s.inv a)) := by
+        rw [s.neg_add_cancel]
+    _ = s.add (s.neg (s.log a)) (s.add (s.log a) (s.log (s.inv a))) :=
+        s.add_assoc _ _ _
+    _ = s.add (s.neg (s.log a)) s.zero := by rw [hsum]
+    _ = s.neg (s.log a) := s.add_zero _
+
+end LogLemmas
+
+section EntropyClosedForm
+
+variable {R : Type u} {s : Scalars R} (sys : TwoState s)
+
+/-- The logarithm of the first probability splits:
+`log p0 = log w0 - log Z`. -/
+theorem log_prob0_eq :
+    s.log (prob0 sys) = s.sub (s.log sys.w0) (s.log (partFn sys)) := by
+  show s.log (s.div sys.w0 (partFn sys)) = s.sub (s.log sys.w0) (s.log (partFn sys))
+  rw [s.div_eq_mul_inv,
+    s.log_mul sys.w0 (s.inv (partFn sys)) sys.hw0
+      (s.inv_pos _ (partition_pos sys)),
+    log_inv_eq_neg_log (partFn sys) (partition_pos sys),
+    ← s.sub_eq_add_neg]
+
+/-- The logarithm of the second probability splits:
+`log p1 = log w1 - log Z`. -/
+theorem log_prob1_eq :
+    s.log (prob1 sys) = s.sub (s.log sys.w1) (s.log (partFn sys)) := by
+  show s.log (s.div sys.w1 (partFn sys)) = s.sub (s.log sys.w1) (s.log (partFn sys))
+  rw [s.div_eq_mul_inv,
+    s.log_mul sys.w1 (s.inv (partFn sys)) sys.hw1
+      (s.inv_pos _ (partition_pos sys)),
+    log_inv_eq_neg_log (partFn sys) (partition_pos sys),
+    ← s.sub_eq_add_neg]
+
+/-- The entropy of the two-state system in closed form:
+`S = log Z - (p0 log w0 + p1 log w1)`. This is the pilot file's
+`S = -(p0 log p0 + p1 log p1)` rewritten with `log p_i` split;
+for Boltzmann weights `log w_i = -E_i / T` it is the textbook
+form `S = log Z + U / T`. -/
+theorem entropy_closed_form :
+    entropy sys = s.sub (s.log (partFn sys))
+      (s.add (s.mul (prob0 sys) (s.log sys.w0))
+        (s.mul (prob1 sys) (s.log sys.w1))) := by
+  have e0 : s.mul (prob0 sys) (s.log (prob0 sys))
+      = s.sub (s.mul (prob0 sys) (s.log sys.w0))
+          (s.mul (prob0 sys) (s.log (partFn sys))) := by
+    rw [log_prob0_eq sys, s.mul_sub]
+  have e1 : s.mul (prob1 sys) (s.log (prob1 sys))
+      = s.sub (s.mul (prob1 sys) (s.log sys.w1))
+          (s.mul (prob1 sys) (s.log (partFn sys))) := by
+    rw [log_prob1_eq sys, s.mul_sub]
+  have hB : s.add (s.mul (prob0 sys) (s.log (partFn sys)))
+        (s.mul (prob1 sys) (s.log (partFn sys)))
+      = s.log (partFn sys) := by
+    rw [← s.mul_add, prob_sum_eq_one, s.one_mul]
+  show s.neg (s.add (s.mul (prob0 sys) (s.log (prob0 sys)))
+      (s.mul (prob1 sys) (s.log (prob1 sys)))) = _
+  rw [e0, e1, ← sub_add_sub, hB, s.sub_eq_add_neg, s.neg_add, s.neg_neg,
+    s.add_comm (s.neg _) (s.log _), ← s.sub_eq_add_neg]
+
+end EntropyClosedForm
+
+/-- A grand canonical two-state system: two positive grand
+weights, two energies, two particle numbers, a positive
+temperature, and a chemical potential. -/
+structure GrandTwoState {R : Type u} (s : Scalars R) where
+  g0 : R
+  g1 : R
+  E0 : R
+  E1 : R
+  N0 : R
+  N1 : R
+  T : R
+  mu : R
+  hg0 : s.lt s.zero g0
+  hg1 : s.lt s.zero g1
+  hT : s.lt s.zero T
+
+section GrandDefs
+
+variable {R : Type u} {s : Scalars R} (gsys : GrandTwoState s)
+
+/-- The grand partition function `Xi = g0 + g1`. -/
+def grandPartFn : R := s.add gsys.g0 gsys.g1
+
+/-- Grand probability of state 0. -/
+def grandProb0 : R := s.div gsys.g0 (grandPartFn gsys)
+
+/-- Grand probability of state 1. -/
+def grandProb1 : R := s.div gsys.g1 (grandPartFn gsys)
+
+/-- Mean energy in the grand ensemble. -/
+def grandMeanEnergy : R :=
+  s.add (s.mul (grandProb0 gsys) gsys.E0) (s.mul (grandProb1 gsys) gsys.E1)
+
+/-- Mean particle number in the grand ensemble. -/
+def grandMeanParticle : R :=
+  s.add (s.mul (grandProb0 gsys) gsys.N0) (s.mul (grandProb1 gsys) gsys.N1)
+
+/-- Grand entropy, same Shannon form as the canonical entropy. -/
+def grandEntropy : R :=
+  s.neg (s.add (s.mul (grandProb0 gsys) (s.log (grandProb0 gsys)))
+    (s.mul (grandProb1 gsys) (s.log (grandProb1 gsys))))
+
+/-- The grand potential `Omega = (U - mu N) - T S`, the textbook
+`Omega = U - T S - mu N` with the two subtractions grouped. -/
+def grandPotential : R :=
+  s.sub (s.sub (grandMeanEnergy gsys)
+      (s.mul gsys.mu (grandMeanParticle gsys)))
+    (s.mul gsys.T (grandEntropy gsys))
+
+end GrandDefs
+
+section GrandThms
+
+variable {R : Type u} {s : Scalars R} (gsys : GrandTwoState s)
+
+/-- The grand partition function is positive. -/
+theorem grand_partition_pos : s.lt s.zero (grandPartFn gsys) :=
+  s.add_pos_of_pos_of_nonneg gsys.g0 gsys.g1 gsys.hg0 (s.lt_le _ _ gsys.hg1)
+
+/-- The grand partition function is nonzero. -/
+theorem grand_partition_ne_zero : grandPartFn gsys ≠ s.zero :=
+  Ne.symm (s.lt_ne _ _ (grand_partition_pos gsys))
+
+/-- Both grand probabilities are nonnegative. -/
+theorem grand_prob_nonneg :
+    s.le s.zero (grandProb0 gsys) ∧ s.le s.zero (grandProb1 gsys) := by
+  have hinv : s.le s.zero (s.inv (grandPartFn gsys)) :=
+    s.lt_le _ _ (s.inv_pos _ (grand_partition_pos gsys))
+  constructor
+  · show s.le s.zero (s.div gsys.g0 (grandPartFn gsys))
+    rw [s.div_eq_mul_inv]
+    exact s.mul_nonneg _ _ (s.lt_le _ _ gsys.hg0) hinv
+  · show s.le s.zero (s.div gsys.g1 (grandPartFn gsys))
+    rw [s.div_eq_mul_inv]
+    exact s.mul_nonneg _ _ (s.lt_le _ _ gsys.hg1) hinv
+
+/-- Both grand probabilities are positive. -/
+theorem grand_prob_pos :
+    s.lt s.zero (grandProb0 gsys) ∧ s.lt s.zero (grandProb1 gsys) := by
+  have hinv : s.lt s.zero (s.inv (grandPartFn gsys)) :=
+    s.inv_pos _ (grand_partition_pos gsys)
+  constructor
+  · show s.lt s.zero (s.div gsys.g0 (grandPartFn gsys))
+    rw [s.div_eq_mul_inv]
+    exact s.mul_pos _ _ gsys.hg0 hinv
+  · show s.lt s.zero (s.div gsys.g1 (grandPartFn gsys))
+    rw [s.div_eq_mul_inv]
+    exact s.mul_pos _ _ gsys.hg1 hinv
+
+/-- Both grand probabilities are at most one. -/
+theorem grand_prob_le_one :
+    s.le (grandProb0 gsys) s.one ∧ s.le (grandProb1 gsys) s.one := by
+  have hinv : s.le s.zero (s.inv (grandPartFn gsys)) :=
+    s.lt_le _ _ (s.inv_pos _ (grand_partition_pos gsys))
+  constructor
+  · show s.le (s.div gsys.g0 (grandPartFn gsys)) s.one
+    rw [s.div_eq_mul_inv]
+    have hle : s.le gsys.g0 (grandPartFn gsys) :=
+      le_self_add_of_nonneg gsys.g0 gsys.g1 (s.lt_le _ _ gsys.hg1)
+    have h2 := s.mul_le_mul_of_nonneg gsys.g0 (grandPartFn gsys)
+      (s.inv (grandPartFn gsys)) hinv hle
+    have h3 : s.mul (s.inv (grandPartFn gsys)) (grandPartFn gsys) = s.one :=
+      s.inv_mul_cancel _ (grand_partition_ne_zero gsys)
+    rw [h3, s.mul_comm (s.inv (grandPartFn gsys)) gsys.g0] at h2
+    exact h2
+  · show s.le (s.div gsys.g1 (grandPartFn gsys)) s.one
+    rw [s.div_eq_mul_inv]
+    have hle : s.le gsys.g1 (grandPartFn gsys) := by
+      have h := le_self_add_of_nonneg gsys.g1 gsys.g0 (s.lt_le _ _ gsys.hg0)
+      rw [s.add_comm gsys.g1 gsys.g0] at h
+      exact h
+    have h2 := s.mul_le_mul_of_nonneg gsys.g1 (grandPartFn gsys)
+      (s.inv (grandPartFn gsys)) hinv hle
+    have h3 : s.mul (s.inv (grandPartFn gsys)) (grandPartFn gsys) = s.one :=
+      s.inv_mul_cancel _ (grand_partition_ne_zero gsys)
+    rw [h3, s.mul_comm (s.inv (grandPartFn gsys)) gsys.g1] at h2
+    exact h2
+
+/-- The grand probabilities sum to one. -/
+theorem grand_prob_sum_eq_one :
+    s.add (grandProb0 gsys) (grandProb1 gsys) = s.one := by
+  show s.add (s.div gsys.g0 (grandPartFn gsys))
+      (s.div gsys.g1 (grandPartFn gsys)) = s.one
+  rw [s.div_eq_mul_inv, s.div_eq_mul_inv, ← s.mul_add]
+  exact s.mul_inv_cancel _ (grand_partition_ne_zero gsys)
+
+/-- A grand-probability-weighted value is the value itself. -/
+theorem grand_prob_weighted (x : R) :
+    s.add (s.mul (grandProb0 gsys) x) (s.mul (grandProb1 gsys) x) = x := by
+  rw [← s.mul_add, grand_prob_sum_eq_one, s.one_mul]
+
+/-- The ratio of grand probabilities is the ratio of grand weights:
+this is the grand canonical weight ratio, the two states are
+weighted by `g0 : g1` alone. -/
+theorem grand_prob_ratio_eq_weight_ratio :
+    s.div (grandProb0 gsys) (grandProb1 gsys) = s.div gsys.g0 gsys.g1 := by
+  show s.div (s.div gsys.g0 (grandPartFn gsys))
+      (s.div gsys.g1 (grandPartFn gsys)) = s.div gsys.g0 gsys.g1
+  rw [s.div_eq_mul_inv, s.div_eq_mul_inv, s.div_eq_mul_inv,
+    s.div_eq_mul_inv, s.inv_mul, s.inv_inv,
+    s.mul_comm gsys.g0 (s.inv (grandPartFn gsys)),
+    s.mul_assoc, ← s.mul_assoc gsys.g0 (s.inv gsys.g1) (grandPartFn gsys),
+    s.mul_comm (s.inv (grandPartFn gsys)) _,
+    s.mul_assoc, s.mul_inv_cancel _ (grand_partition_ne_zero gsys), s.mul_one]
+
+/-- The grand entropy is nonnegative. -/
+theorem grand_entropy_nonneg : s.le s.zero (grandEntropy gsys) := by
+  have hlog0 : s.le (s.log (grandProb0 gsys)) s.zero :=
+    s.log_nonpos _ (grand_prob_pos gsys).1 (grand_prob_le_one gsys).1
+  have hlog1 : s.le (s.log (grandProb1 gsys)) s.zero :=
+    s.log_nonpos _ (grand_prob_pos gsys).2 (grand_prob_le_one gsys).2
+  have ht0 : s.le (s.mul (grandProb0 gsys) (s.log (grandProb0 gsys))) s.zero :=
+    s.mul_nonpos _ _ (grand_prob_nonneg gsys).1 hlog0
+  have ht1 : s.le (s.mul (grandProb1 gsys) (s.log (grandProb1 gsys))) s.zero :=
+    s.mul_nonpos _ _ (grand_prob_nonneg gsys).2 hlog1
+  have hsum : s.le (s.add (s.mul (grandProb0 gsys) (s.log (grandProb0 gsys)))
+      (s.mul (grandProb1 gsys) (s.log (grandProb1 gsys)))) s.zero := by
+    have h := s.add_le_add _ s.zero _ s.zero ht0 ht1
+    rwa [s.add_zero] at h
+  show s.le s.zero (s.neg (s.add
+    (s.mul (grandProb0 gsys) (s.log (grandProb0 gsys)))
+    (s.mul (grandProb1 gsys) (s.log (grandProb1 gsys)))))
+  exact neg_nonneg_of_nonpos _ hsum
+
+/-- The logarithm of the first grand probability splits:
+`log q0 = log g0 - log Xi`. -/
+theorem log_grand_prob0_eq :
+    s.log (grandProb0 gsys)
+      = s.sub (s.log gsys.g0) (s.log (grandPartFn gsys)) := by
+  show s.log (s.div gsys.g0 (grandPartFn gsys))
+    = s.sub (s.log gsys.g0) (s.log (grandPartFn gsys))
+  rw [s.div_eq_mul_inv,
+    s.log_mul gsys.g0 (s.inv (grandPartFn gsys)) gsys.hg0
+      (s.inv_pos _ (grand_partition_pos gsys)),
+    log_inv_eq_neg_log (grandPartFn gsys) (grand_partition_pos gsys),
+    ← s.sub_eq_add_neg]
+
+/-- The logarithm of the second grand probability splits:
+`log q1 = log g1 - log Xi`. -/
+theorem log_grand_prob1_eq :
+    s.log (grandProb1 gsys)
+      = s.sub (s.log gsys.g1) (s.log (grandPartFn gsys)) := by
+  show s.log (s.div gsys.g1 (grandPartFn gsys))
+    = s.sub (s.log gsys.g1) (s.log (grandPartFn gsys))
+  rw [s.div_eq_mul_inv,
+    s.log_mul gsys.g1 (s.inv (grandPartFn gsys)) gsys.hg1
+      (s.inv_pos _ (grand_partition_pos gsys)),
+    log_inv_eq_neg_log (grandPartFn gsys) (grand_partition_pos gsys),
+    ← s.sub_eq_add_neg]
+
+/-- The grand entropy in closed form:
+`S = log Xi - (q0 log g0 + q1 log g1)`. -/
+theorem grand_entropy_closed_form :
+    grandEntropy gsys = s.sub (s.log (grandPartFn gsys))
+      (s.add (s.mul (grandProb0 gsys) (s.log gsys.g0))
+        (s.mul (grandProb1 gsys) (s.log gsys.g1))) := by
+  have e0 : s.mul (grandProb0 gsys) (s.log (grandProb0 gsys))
+      = s.sub (s.mul (grandProb0 gsys) (s.log gsys.g0))
+          (s.mul (grandProb0 gsys) (s.log (grandPartFn gsys))) := by
+    rw [log_grand_prob0_eq gsys, s.mul_sub]
+  have e1 : s.mul (grandProb1 gsys) (s.log (grandProb1 gsys))
+      = s.sub (s.mul (grandProb1 gsys) (s.log gsys.g1))
+          (s.mul (grandProb1 gsys) (s.log (grandPartFn gsys))) := by
+    rw [log_grand_prob1_eq gsys, s.mul_sub]
+  have hB : s.add (s.mul (grandProb0 gsys) (s.log (grandPartFn gsys)))
+        (s.mul (grandProb1 gsys) (s.log (grandPartFn gsys)))
+      = s.log (grandPartFn gsys) := by
+    rw [← s.mul_add, grand_prob_sum_eq_one, s.one_mul]
+  show s.neg (s.add (s.mul (grandProb0 gsys) (s.log (grandProb0 gsys)))
+      (s.mul (grandProb1 gsys) (s.log (grandProb1 gsys)))) = _
+  rw [e0, e1, ← sub_add_sub, hB, s.sub_eq_add_neg, s.neg_add, s.neg_neg,
+    s.add_comm (s.neg _) (s.log _), ← s.sub_eq_add_neg]
+
+/-- The mean particle number lies between the two particle numbers. -/
+theorem mean_particle_between (h : s.le gsys.N0 gsys.N1) :
+    s.le gsys.N0 (grandMeanParticle gsys)
+      ∧ s.le (grandMeanParticle gsys) gsys.N1 := by
+  constructor
+  · have hN0 : gsys.N0
+        = s.add (s.mul (grandProb0 gsys) gsys.N0)
+            (s.mul (grandProb1 gsys) gsys.N0) :=
+      (grand_prob_weighted gsys gsys.N0).symm
+    rw [hN0]
+    show s.le (s.add (s.mul (grandProb0 gsys) gsys.N0)
+        (s.mul (grandProb1 gsys) gsys.N0))
+      (s.add (s.mul (grandProb0 gsys) gsys.N0)
+        (s.mul (grandProb1 gsys) gsys.N1))
+    exact s.add_le_add _ _ _ _ (s.le_refl _)
+      (s.mul_le_mul_of_nonneg gsys.N0 gsys.N1 (grandProb1 gsys)
+        (grand_prob_nonneg gsys).2 h)
+  · have hN1 : gsys.N1
+        = s.add (s.mul (grandProb0 gsys) gsys.N1)
+            (s.mul (grandProb1 gsys) gsys.N1) :=
+      (grand_prob_weighted gsys gsys.N1).symm
+    rw [hN1]
+    show s.le (s.add (s.mul (grandProb0 gsys) gsys.N0)
+        (s.mul (grandProb1 gsys) gsys.N1))
+      (s.add (s.mul (grandProb0 gsys) gsys.N1)
+        (s.mul (grandProb1 gsys) gsys.N1))
+    exact s.add_le_add _ _ _ _
+      (s.mul_le_mul_of_nonneg gsys.N0 gsys.N1 (grandProb0 gsys)
+        (grand_prob_nonneg gsys).1 h) (s.le_refl _)
+
+/-- The grand potential identity: when the grand weights are the
+grand Boltzmann factors, stated in multiplied form as
+`T log g_i = -(E_i - mu N_i)`, the grand potential is
+`Omega = -T log Xi`. -/
+theorem grand_potential_eq_neg_T_log_partition
+    (hlog0 : s.mul gsys.T (s.log gsys.g0)
+      = s.neg (s.sub gsys.E0 (s.mul gsys.mu gsys.N0)))
+    (hlog1 : s.mul gsys.T (s.log gsys.g1)
+      = s.neg (s.sub gsys.E1 (s.mul gsys.mu gsys.N1))) :
+    grandPotential gsys
+      = s.neg (s.mul gsys.T (s.log (grandPartFn gsys))) := by
+  have e0 : s.mul gsys.T (s.mul (grandProb0 gsys) (s.log gsys.g0))
+      = s.neg (s.sub (s.mul (grandProb0 gsys) gsys.E0)
+          (s.mul gsys.mu (s.mul (grandProb0 gsys) gsys.N0))) := by
+    calc s.mul gsys.T (s.mul (grandProb0 gsys) (s.log gsys.g0))
+        = s.mul (grandProb0 gsys) (s.mul gsys.T (s.log gsys.g0)) := by
+          calc s.mul gsys.T (s.mul (grandProb0 gsys) (s.log gsys.g0))
+              = s.mul (s.mul gsys.T (grandProb0 gsys)) (s.log gsys.g0) :=
+                (s.mul_assoc _ _ _).symm
+            _ = s.mul (s.mul (grandProb0 gsys) gsys.T) (s.log gsys.g0) := by
+                rw [s.mul_comm gsys.T (grandProb0 gsys)]
+            _ = s.mul (grandProb0 gsys) (s.mul gsys.T (s.log gsys.g0)) :=
+                s.mul_assoc _ _ _
+      _ = s.mul (grandProb0 gsys)
+            (s.neg (s.sub gsys.E0 (s.mul gsys.mu gsys.N0))) := by rw [hlog0]
+      _ = s.neg (s.mul (grandProb0 gsys)
+            (s.sub gsys.E0 (s.mul gsys.mu gsys.N0))) := (s.mul_neg _ _).symm
+      _ = s.neg (s.sub (s.mul (grandProb0 gsys) gsys.E0)
+            (s.mul (grandProb0 gsys) (s.mul gsys.mu gsys.N0))) := by
+          rw [s.mul_sub]
+      _ = s.neg (s.sub (s.mul (grandProb0 gsys) gsys.E0)
+            (s.mul gsys.mu (s.mul (grandProb0 gsys) gsys.N0))) := by
+          have hB : s.mul (grandProb0 gsys) (s.mul gsys.mu gsys.N0)
+              = s.mul gsys.mu (s.mul (grandProb0 gsys) gsys.N0) :=
+            calc s.mul (grandProb0 gsys) (s.mul gsys.mu gsys.N0)
+              = s.mul (s.mul (grandProb0 gsys) gsys.mu) gsys.N0 :=
+                (s.mul_assoc _ _ _).symm
+            _ = s.mul (s.mul gsys.mu (grandProb0 gsys)) gsys.N0 := by
+                rw [s.mul_comm (grandProb0 gsys) gsys.mu]
+            _ = s.mul gsys.mu (s.mul (grandProb0 gsys) gsys.N0) :=
+                s.mul_assoc _ _ _
+          rw [hB]
+  have e1 : s.mul gsys.T (s.mul (grandProb1 gsys) (s.log gsys.g1))
+      = s.neg (s.sub (s.mul (grandProb1 gsys) gsys.E1)
+          (s.mul gsys.mu (s.mul (grandProb1 gsys) gsys.N1))) := by
+    calc s.mul gsys.T (s.mul (grandProb1 gsys) (s.log gsys.g1))
+        = s.mul (grandProb1 gsys) (s.mul gsys.T (s.log gsys.g1)) := by
+          calc s.mul gsys.T (s.mul (grandProb1 gsys) (s.log gsys.g1))
+              = s.mul (s.mul gsys.T (grandProb1 gsys)) (s.log gsys.g1) :=
+                (s.mul_assoc _ _ _).symm
+            _ = s.mul (s.mul (grandProb1 gsys) gsys.T) (s.log gsys.g1) := by
+                rw [s.mul_comm gsys.T (grandProb1 gsys)]
+            _ = s.mul (grandProb1 gsys) (s.mul gsys.T (s.log gsys.g1)) :=
+                s.mul_assoc _ _ _
+      _ = s.mul (grandProb1 gsys)
+            (s.neg (s.sub gsys.E1 (s.mul gsys.mu gsys.N1))) := by rw [hlog1]
+      _ = s.neg (s.mul (grandProb1 gsys)
+            (s.sub gsys.E1 (s.mul gsys.mu gsys.N1))) := (s.mul_neg _ _).symm
+      _ = s.neg (s.sub (s.mul (grandProb1 gsys) gsys.E1)
+            (s.mul (grandProb1 gsys) (s.mul gsys.mu gsys.N1))) := by
+          rw [s.mul_sub]
+      _ = s.neg (s.sub (s.mul (grandProb1 gsys) gsys.E1)
+            (s.mul gsys.mu (s.mul (grandProb1 gsys) gsys.N1))) := by
+          have hB : s.mul (grandProb1 gsys) (s.mul gsys.mu gsys.N1)
+              = s.mul gsys.mu (s.mul (grandProb1 gsys) gsys.N1) :=
+            calc s.mul (grandProb1 gsys) (s.mul gsys.mu gsys.N1)
+              = s.mul (s.mul (grandProb1 gsys) gsys.mu) gsys.N1 :=
+                (s.mul_assoc _ _ _).symm
+            _ = s.mul (s.mul gsys.mu (grandProb1 gsys)) gsys.N1 := by
+                rw [s.mul_comm (grandProb1 gsys) gsys.mu]
+            _ = s.mul gsys.mu (s.mul (grandProb1 gsys) gsys.N1) :=
+                s.mul_assoc _ _ _
+          rw [hB]
+  have hTA : s.mul gsys.T
+        (s.add (s.mul (grandProb0 gsys) (s.log gsys.g0))
+          (s.mul (grandProb1 gsys) (s.log gsys.g1)))
+      = s.neg (s.sub (grandMeanEnergy gsys)
+          (s.mul gsys.mu (grandMeanParticle gsys))) := by
+    calc s.mul gsys.T
+          (s.add (s.mul (grandProb0 gsys) (s.log gsys.g0))
+            (s.mul (grandProb1 gsys) (s.log gsys.g1)))
+        = s.add (s.mul gsys.T (s.mul (grandProb0 gsys) (s.log gsys.g0)))
+            (s.mul gsys.T (s.mul (grandProb1 gsys) (s.log gsys.g1))) :=
+          s.add_mul _ _ _
+      _ = s.add (s.neg (s.sub (s.mul (grandProb0 gsys) gsys.E0)
+              (s.mul gsys.mu (s.mul (grandProb0 gsys) gsys.N0))))
+            (s.neg (s.sub (s.mul (grandProb1 gsys) gsys.E1)
+              (s.mul gsys.mu (s.mul (grandProb1 gsys) gsys.N1)))) := by
+          rw [e0, e1]
+      _ = s.neg (s.add (s.sub (s.mul (grandProb0 gsys) gsys.E0)
+              (s.mul gsys.mu (s.mul (grandProb0 gsys) gsys.N0)))
+            (s.sub (s.mul (grandProb1 gsys) gsys.E1)
+              (s.mul gsys.mu (s.mul (grandProb1 gsys) gsys.N1)))) :=
+          (s.neg_add _ _).symm
+      _ = s.neg (s.sub
+            (s.add (s.mul (grandProb0 gsys) gsys.E0)
+              (s.mul (grandProb1 gsys) gsys.E1))
+            (s.add (s.mul gsys.mu (s.mul (grandProb0 gsys) gsys.N0))
+              (s.mul gsys.mu (s.mul (grandProb1 gsys) gsys.N1)))) := by
+          rw [← sub_add_sub]
+      _ = s.neg (s.sub (grandMeanEnergy gsys)
+            (s.mul gsys.mu (grandMeanParticle gsys))) := by
+          have hE : s.add (s.mul (grandProb0 gsys) gsys.E0)
+                (s.mul (grandProb1 gsys) gsys.E1)
+              = grandMeanEnergy gsys := rfl
+          have hN : s.add (s.mul gsys.mu (s.mul (grandProb0 gsys) gsys.N0))
+                (s.mul gsys.mu (s.mul (grandProb1 gsys) gsys.N1))
+              = s.mul gsys.mu (grandMeanParticle gsys) := by
+            show s.add (s.mul gsys.mu (s.mul (grandProb0 gsys) gsys.N0))
+                (s.mul gsys.mu (s.mul (grandProb1 gsys) gsys.N1))
+              = s.mul gsys.mu
+                  (s.add (s.mul (grandProb0 gsys) gsys.N0)
+                    (s.mul (grandProb1 gsys) gsys.N1))
+            rw [← s.add_mul]
+          rw [hE, hN]
+  have hTS : s.mul gsys.T (grandEntropy gsys)
+      = s.add (s.mul gsys.T (s.log (grandPartFn gsys)))
+          (s.sub (grandMeanEnergy gsys)
+            (s.mul gsys.mu (grandMeanParticle gsys))) := by
+    calc s.mul gsys.T (grandEntropy gsys)
+        = s.mul gsys.T (s.sub (s.log (grandPartFn gsys))
+            (s.add (s.mul (grandProb0 gsys) (s.log gsys.g0))
+              (s.mul (grandProb1 gsys) (s.log gsys.g1)))) := by
+          rw [grand_entropy_closed_form gsys]
+      _ = s.sub (s.mul gsys.T (s.log (grandPartFn gsys)))
+            (s.mul gsys.T
+              (s.add (s.mul (grandProb0 gsys) (s.log gsys.g0))
+                (s.mul (grandProb1 gsys) (s.log gsys.g1)))) :=
+          s.mul_sub _ _ _
+      _ = s.sub (s.mul gsys.T (s.log (grandPartFn gsys)))
+            (s.neg (s.sub (grandMeanEnergy gsys)
+              (s.mul gsys.mu (grandMeanParticle gsys)))) := by rw [hTA]
+      _ = s.add (s.mul gsys.T (s.log (grandPartFn gsys)))
+            (s.sub (grandMeanEnergy gsys)
+              (s.mul gsys.mu (grandMeanParticle gsys))) := by
+          rw [s.sub_eq_add_neg, s.neg_neg]
+  show grandPotential gsys
+    = s.neg (s.mul gsys.T (s.log (grandPartFn gsys)))
+  show s.sub (s.sub (grandMeanEnergy gsys)
+        (s.mul gsys.mu (grandMeanParticle gsys)))
+      (s.mul gsys.T (grandEntropy gsys))
+    = s.neg (s.mul gsys.T (s.log (grandPartFn gsys)))
+  rw [hTS]
+  calc s.sub (s.sub (grandMeanEnergy gsys)
+          (s.mul gsys.mu (grandMeanParticle gsys)))
+        (s.add (s.mul gsys.T (s.log (grandPartFn gsys)))
+          (s.sub (grandMeanEnergy gsys)
+            (s.mul gsys.mu (grandMeanParticle gsys))))
+      = s.add (s.sub (grandMeanEnergy gsys)
+          (s.mul gsys.mu (grandMeanParticle gsys)))
+          (s.neg (s.add (s.mul gsys.T (s.log (grandPartFn gsys)))
+            (s.sub (grandMeanEnergy gsys)
+              (s.mul gsys.mu (grandMeanParticle gsys))))) :=
+        s.sub_eq_add_neg _ _
+    _ = s.add (s.sub (grandMeanEnergy gsys)
+          (s.mul gsys.mu (grandMeanParticle gsys)))
+          (s.add (s.neg (s.mul gsys.T (s.log (grandPartFn gsys))))
+            (s.neg (s.sub (grandMeanEnergy gsys)
+              (s.mul gsys.mu (grandMeanParticle gsys))))) := by
+        rw [s.neg_add]
+    _ = s.add (s.add (s.neg (s.mul gsys.T (s.log (grandPartFn gsys))))
+            (s.neg (s.sub (grandMeanEnergy gsys)
+              (s.mul gsys.mu (grandMeanParticle gsys)))))
+          (s.sub (grandMeanEnergy gsys)
+            (s.mul gsys.mu (grandMeanParticle gsys))) :=
+        s.add_comm _ _
+    _ = s.add (s.neg (s.mul gsys.T (s.log (grandPartFn gsys))))
+          (s.add (s.neg (s.sub (grandMeanEnergy gsys)
+              (s.mul gsys.mu (grandMeanParticle gsys))))
+            (s.sub (grandMeanEnergy gsys)
+              (s.mul gsys.mu (grandMeanParticle gsys)))) :=
+        s.add_assoc _ _ _
+    _ = s.add (s.neg (s.mul gsys.T (s.log (grandPartFn gsys)))) s.zero := by
+        rw [s.neg_add_cancel]
+    _ = s.neg (s.mul gsys.T (s.log (grandPartFn gsys))) := s.add_zero _
+
+end GrandThms
+
+
 #print axioms partition_pos
 #print axioms prob_nonneg
 #print axioms prob_le_one
@@ -597,5 +1136,24 @@ example {R : Type u} {s : Scalars R} (sys : TwoState s) :
 #print axioms lt_of_lt_of_le_thm
 #print axioms inv_nonneg_thm
 #print axioms log_one_thm
+
+#print axioms log_inv_eq_neg_log
+#print axioms log_prob0_eq
+#print axioms log_prob1_eq
+#print axioms entropy_closed_form
+#print axioms grand_partition_pos
+#print axioms grand_partition_ne_zero
+#print axioms grand_prob_nonneg
+#print axioms grand_prob_pos
+#print axioms grand_prob_le_one
+#print axioms grand_prob_sum_eq_one
+#print axioms grand_prob_weighted
+#print axioms grand_prob_ratio_eq_weight_ratio
+#print axioms grand_entropy_nonneg
+#print axioms log_grand_prob0_eq
+#print axioms log_grand_prob1_eq
+#print axioms grand_entropy_closed_form
+#print axioms mean_particle_between
+#print axioms grand_potential_eq_neg_T_log_partition
 
 end LeanThermo
